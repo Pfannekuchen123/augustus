@@ -39,7 +39,7 @@ jobs:
             -DSDL2_INCLUDE_DIR="$EM_CACHE/sysroot/include/SDL2" \
             -DSDL2_MIXER_LIBRARY="$SDL2_MIXER_LIB" \
             -DSDL2_MIXER_INCLUDE_DIR="$EM_CACHE/sysroot/include/SDL2" \
-            -DCMAKE_EXE_LINKER_FLAGS="-sUSE_SDL=2 -sUSE_SDL_MIXER=2 -sUSE_VORBIS=1 -sUSE_OGG=1"
+            -DCMAKE_EXE_LINKER_FLAGS="-sUSE_SDL=2 -sUSE_SDL_MIXER=2 -sUSE_VORBIS=1 -sUSE_OGG=1 -lidbfs.js -sFORCE_FILESYSTEM=1 -sALLOW_MEMORY_GROWTH=1 -sEXPORTED_RUNTIME_METHODS=['FS','IDBFS','callMain']"
           emmake make -j4
 
       - name: Prepare Web Files
@@ -60,13 +60,16 @@ jobs:
             <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
             <meta name="apple-mobile-web-app-title" content="Augustus">
             <title>Augustus</title>
+            <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
             <style>
               html, body {
                 margin: 0;
                 padding: 0;
                 width: 100%;
                 height: 100%;
-                background-color: #000;
+                background-color: #111;
+                color: #f0f0f0;
+                font-family: -apple-system, BlinkMacSystemFont, sans-serif;
                 overflow: hidden;
                 touch-action: none;
               }
@@ -76,39 +79,210 @@ jobs:
                 height: 100vh;
                 outline: none;
               }
-              #status {
+              #overlay {
                 position: fixed;
-                top: 50%;
-                left: 50%;
-                transform: translate(-50%, -50%);
-                color: #eee;
-                font-family: -apple-system, BlinkMacSystemFont, sans-serif;
-                font-size: 16px;
+                inset: 0;
+                background: rgba(17, 17, 17, 0.96);
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
                 text-align: center;
-                pointer-events: none;
+                padding: 24px;
+                z-index: 10;
+              }
+              #overlay h1 {
+                font-size: 24px;
+                margin: 0 0 12px 0;
+              }
+              #overlay p {
+                font-size: 15px;
+                color: #ccc;
+                max-width: 420px;
+                line-height: 1.5;
+                margin: 0 0 20px 0;
+              }
+              .btn {
+                display: inline-block;
+                background: #c89d54;
+                color: #111;
+                font-weight: 600;
+                font-size: 16px;
+                padding: 12px 24px;
+                border-radius: 10px;
+                cursor: pointer;
+                border: none;
+              }
+              #zipInput {
+                display: none;
+              }
+              #status {
+                margin-top: 16px;
+                font-size: 14px;
+                color: #ddd;
+                white-space: pre-wrap;
               }
             </style>
           </head>
           <body>
-            <div id="status">Augustus wird geladen …</div>
+            <div id="overlay">
+              <h1>Augustus (Caesar III)</h1>
+              <p id="desc">Initialisiere Browser-Speicher …</p>
+              <label id="uploadLabel" class="btn" style="display:none;">
+                Caesar-3-ZIP auswählen
+                <input id="zipInput" type="file" accept=".zip,application/zip">
+              </label>
+              <div id="status"></div>
+            </div>
+
             <canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
+
             <script>
-              var Module = {
-                canvas: document.getElementById('canvas'),
-                setStatus: function(text) {
-                  var el = document.getElementById('status');
-                  if (!el) return;
-                  if (text) {
-                    el.textContent = text;
-                    el.style.display = 'block';
-                  } else {
-                    el.style.display = 'none';
+              const C3_DIR = '/c3';
+              const overlay = document.getElementById('overlay');
+              const desc = document.getElementById('desc');
+              const statusEl = document.getElementById('status');
+              const uploadLabel = document.getElementById('uploadLabel');
+              const zipInput = document.getElementById('zipInput');
+              let gameStarted = false;
+
+              function setStatus(text) {
+                statusEl.textContent = text || '';
+              }
+
+              function ensureDir(path) {
+                const parts = path.split('/').filter(Boolean);
+                let cur = '';
+                for (const p of parts) {
+                  cur += '/' + p;
+                  try {
+                    FS.mkdir(cur);
+                  } catch (e) {
+                    // Ordner existiert bereits
                   }
                 }
-              };
-              if (navigator.storage && navigator.storage.persist) {
-                navigator.storage.persist();
               }
+
+              function hasGameFiles() {
+                try {
+                  const entries = FS.readdir(C3_DIR);
+                  return entries.some(name => {
+                    const lower = name.toLowerCase();
+                    return lower === 'c3.eng' || lower === 'c3.sg2' || lower === 'c3_model.txt' || lower === '555';
+                  });
+                } catch (e) {
+                  return false;
+                }
+              }
+
+              function syncToIndexedDB(callback) {
+                FS.syncfs(false, err => {
+                  if (err) console.error('IDBFS sync error:', err);
+                  if (callback) callback(err);
+                });
+              }
+
+              function startGame() {
+                if (gameStarted) return;
+                gameStarted = true;
+                overlay.style.display = 'none';
+                setInterval(() => syncToIndexedDB(), 15000);
+                document.addEventListener('visibilitychange', () => {
+                  if (document.visibilityState === 'hidden') syncToIndexedDB();
+                });
+                Module.callMain([C3_DIR]);
+              }
+
+              function showUploadPrompt() {
+                desc.textContent = 'Wähle einmalig deine komprimierte Caesar-3-Installation (.zip) aus der Dateien-App. Sie wird dauerhaft im Browser gespeichert.';
+                uploadLabel.style.display = 'inline-block';
+                setStatus('');
+              }
+
+              async function handleZipUpload(file) {
+                uploadLabel.style.display = 'none';
+                setStatus('Lese ZIP-Archiv …');
+                try {
+                  const buffer = await file.arrayBuffer();
+                  const zip = await JSZip.loadAsync(buffer);
+                  const fileEntries = Object.values(zip.files).filter(f => !f.dir);
+
+                  if (fileEntries.length === 0) {
+                    throw new Error('Keine Dateien im ZIP-Archiv gefunden.');
+                  }
+
+                  // Gemeinsamen Wurzelordner (z. B. "Caesar 3/") erkennen und entfernen
+                  const firstParts = fileEntries.map(f => f.name.split('/')[0]);
+                  const allHavePrefix = fileEntries.every(f => f.name.includes('/')) &&
+                    firstParts.every(p => p === firstParts[0]);
+                  const stripPrefix = allHavePrefix ? firstParts[0] + '/' : '';
+
+                  let done = 0;
+                  for (const entry of fileEntries) {
+                    const relPath = stripPrefix ? entry.name.slice(stripPrefix.length) : entry.name;
+                    if (!relPath || relPath.startsWith('__MACOSX/')) {
+                      done++;
+                      continue;
+                    }
+                    const fullPath = C3_DIR + '/' + relPath;
+                    const parentDir = fullPath.substring(0, fullPath.lastIndexOf('/'));
+                    ensureDir(parentDir);
+
+                    const data = await entry.async('uint8array');
+                    FS.writeFile(fullPath, data);
+                    done++;
+
+                    if (done % 10 === 0 || done === fileEntries.length) {
+                      setStatus(`Importiere Dateien: ${done} / ${fileEntries.length}`);
+                    }
+                  }
+
+                  setStatus('Speichere dauerhaft im Browser (IndexedDB) …');
+                  syncToIndexedDB(err => {
+                    if (err) {
+                      setStatus('Hinweis: Speichern fehlgeschlagen, starte trotzdem …');
+                    }
+                    startGame();
+                  });
+                } catch (err) {
+                  console.error(err);
+                  setStatus('Fehler beim Import: ' + err.message);
+                  uploadLabel.style.display = 'inline-block';
+                }
+              }
+
+              zipInput.addEventListener('change', ev => {
+                const file = ev.target.files && ev.target.files[0];
+                if (file) handleZipUpload(file);
+              });
+
+              var Module = {
+                noInitialRun: true,
+                canvas: document.getElementById('canvas'),
+                setStatus: function(text) {
+                  if (!gameStarted && text) setStatus(text);
+                },
+                onRuntimeInitialized: function() {
+                  if (navigator.storage && navigator.storage.persist) {
+                    navigator.storage.persist();
+                  }
+                  ensureDir(C3_DIR);
+                  FS.mount(IDBFS, {}, C3_DIR);
+                  setStatus('Lade gespeicherte Spieldaten …');
+                  FS.syncfs(true, err => {
+                    if (err) {
+                      console.error('IDBFS load error:', err);
+                      showUploadPrompt();
+                      return;
+                    }
+                    if (hasGameFiles()) {
+                      startGame();
+                    } else {
+                      showUploadPrompt();
+                    }
+                  });
+                }
+              };
             </script>
             <script async src="augustus.js"></script>
           </body>
