@@ -36,6 +36,18 @@ jobs:
           SDL2_LIB=$(find "$EM_CACHE" -name "libSDL2.a" | head -n 1)
           SDL2_MIXER_LIB=$(find "$EM_CACHE" -name "libSDL2_mixer*.a" | head -n 1)
           mkdir -p build && cd build
+
+          ASSET_FLAG=""
+          if [ -d ../assets ]; then
+            echo "Binde ../assets unter /assets ein"
+            ASSET_FLAG="--preload-file ../assets@/assets"
+          elif [ -d ../res/assets ]; then
+            echo "Binde ../res/assets unter /assets ein"
+            ASSET_FLAG="--preload-file ../res/assets@/assets"
+          else
+            echo "WARNUNG: Kein assets-Ordner gefunden!"
+          fi
+
           emcmake cmake .. \
             -DCMAKE_BUILD_TYPE=Release \
             -DSDL2MAIN_LIBRARY="" \
@@ -43,7 +55,7 @@ jobs:
             -DSDL2_INCLUDE_DIR="$EM_CACHE/sysroot/include/SDL2" \
             -DSDL2_MIXER_LIBRARY="$SDL2_MIXER_LIB" \
             -DSDL2_MIXER_INCLUDE_DIR="$EM_CACHE/sysroot/include/SDL2" \
-            -DCMAKE_EXE_LINKER_FLAGS="-sUSE_SDL=2 -sUSE_SDL_MIXER=2 -sUSE_VORBIS=1 -sUSE_OGG=1 -lidbfs.js -sFORCE_FILESYSTEM=1 -sALLOW_MEMORY_GROWTH=1 -sEXPORTED_RUNTIME_METHODS=['FS','IDBFS','callMain']"
+            -DCMAKE_EXE_LINKER_FLAGS="-sUSE_SDL=2 -sUSE_SDL_MIXER=2 -sUSE_VORBIS=1 -sUSE_OGG=1 -lidbfs.js -sFORCE_FILESYSTEM=1 -sALLOW_MEMORY_GROWTH=1 -sEXPORTED_RUNTIME_METHODS=['FS','IDBFS','callMain'] $ASSET_FLAG"
           emmake make -j$(nproc)
 
       - name: Prepare Web Files
@@ -247,7 +259,6 @@ jobs:
                 overlay.style.display = 'none';
                 setProgress(null);
 
-                // Zuverlässig speichern, wenn die App/der Tab in den Hintergrund geht
                 document.addEventListener('visibilitychange', () => {
                   if (document.visibilityState === 'hidden') syncToIndexedDB();
                 });
@@ -303,7 +314,6 @@ jobs:
                     if (basePrefix && !norm.startsWith(basePrefix)) return false;
                     const rel = basePrefix ? norm.slice(basePrefix.length) : norm;
                     if (!rel) return false;
-                    // Große Video-Dateien (.smk) automatisch überspringen
                     if (rel.toLowerCase().endsWith('.smk')) return false;
                     return true;
                   });
