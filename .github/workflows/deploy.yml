@@ -10,6 +10,10 @@ permissions:
   pages: write
   id-token: write
 
+concurrency:
+  group: "pages"
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -40,7 +44,7 @@ jobs:
             -DSDL2_MIXER_LIBRARY="$SDL2_MIXER_LIB" \
             -DSDL2_MIXER_INCLUDE_DIR="$EM_CACHE/sysroot/include/SDL2" \
             -DCMAKE_EXE_LINKER_FLAGS="-sUSE_SDL=2 -sUSE_SDL_MIXER=2 -sUSE_VORBIS=1 -sUSE_OGG=1 -lidbfs.js -sFORCE_FILESYSTEM=1 -sALLOW_MEMORY_GROWTH=1 -sEXPORTED_RUNTIME_METHODS=['FS','IDBFS','callMain']"
-          emmake make -j4
+          emmake make -j$(nproc)
 
       - name: Prepare Web Files
         run: |
@@ -72,6 +76,8 @@ jobs:
                 font-family: -apple-system, BlinkMacSystemFont, sans-serif;
                 overflow: hidden;
                 touch-action: none;
+                user-select: none;
+                -webkit-user-select: none;
               }
               #canvas {
                 display: block;
@@ -116,8 +122,23 @@ jobs:
               #zipInput {
                 display: none;
               }
-              #status {
+              #progressWrap {
+                width: min(360px, 80vw);
+                height: 8px;
+                background: #2b2b2b;
+                border-radius: 999px;
+                overflow: hidden;
                 margin-top: 16px;
+                display: none;
+              }
+              #progressBar {
+                width: 0%;
+                height: 100%;
+                background: #c89d54;
+                transition: width 0.12s ease;
+              }
+              #status {
+                margin-top: 12px;
                 font-size: 14px;
                 color: #ddd;
                 white-space: pre-wrap;
@@ -133,6 +154,7 @@ jobs:
                 Caesar-3-ZIP auswählen
                 <input id="zipInput" type="file" accept=".zip,application/zip">
               </label>
+              <div id="progressWrap"><div id="progressBar"></div></div>
               <div id="status"></div>
             </div>
 
@@ -146,10 +168,26 @@ jobs:
               const statusEl = document.getElementById('status');
               const uploadLabel = document.getElementById('uploadLabel');
               const zipInput = document.getElementById('zipInput');
+              const progressWrap = document.getElementById('progressWrap');
+              const progressBar = document.getElementById('progressBar');
+
               let gameStarted = false;
+              let syncInProgress = false;
+              let syncPending = false;
+              const syncCallbacks = [];
 
               function setStatus(text) {
                 statusEl.textContent = text || '';
+              }
+
+              function setProgress(ratio) {
+                if (ratio === null) {
+                  progressWrap.style.display = 'none';
+                  progressBar.style.width = '0%';
+                  return;
+                }
+                progressWrap.style.display = 'block';
+                progressBar.style.width = Math.max(0, Math.min(100, Math.round(ratio * 100))) + '%';
               }
 
               function ensureDir(path) {
@@ -172,7 +210,6 @@ jobs:
               function hasGameFiles() {
                 try {
                   const entries = FS.readdir(C3_DIR);
-                  console.log('Inhalt von ' + C3_DIR + ':', entries);
                   return entries.some(name => {
                     const lower = name.toLowerCase();
                     return lower === 'c3.eng' || lower === 'c3_mm.eng';
@@ -182,10 +219,25 @@ jobs:
                 }
               }
 
+              // Verhindert überlappende IndexedDB-Schreibvorgänge
               function syncToIndexedDB(callback) {
+                if (callback) syncCallbacks.push(callback);
+                if (syncInProgress) {
+                  syncPending = true;
+                  return;
+                }
+                syncInProgress = true;
                 FS.syncfs(false, err => {
+                  syncInProgress = false;
                   if (err) console.error('IDBFS sync error:', err);
-                  if (callback) callback(err);
+
+                  const pendingCbs = syncCallbacks.splice(0, syncCallbacks.length);
+                  for (const cb of pendingCbs) cb(err);
+
+                  if (syncPending) {
+                    syncPending = false;
+                    syncToIndexedDB();
+                  }
                 });
               }
 
@@ -193,16 +245,21 @@ jobs:
                 if (gameStarted) return;
                 gameStarted = true;
                 overlay.style.display = 'none';
-                setInterval(() => syncToIndexedDB(), 15000);
+                setProgress(null);
+
+                // Zuverlässig speichern, wenn die App/der Tab in den Hintergrund geht
                 document.addEventListener('visibilitychange', () => {
                   if (document.visibilityState === 'hidden') syncToIndexedDB();
                 });
+                window.addEventListener('pagehide', () => syncToIndexedDB());
+
                 Module.callMain([C3_DIR]);
               }
 
               function showUploadPrompt(message) {
                 gameStarted = false;
                 overlay.style.display = 'flex';
+                setProgress(null);
                 desc.textContent = message || 'Wähle einmalig deine komprimierte Caesar-3-Installation (.zip) aus. Sie wird dauerhaft im Browser gespeichert.';
                 uploadLabel.style.display = 'inline-block';
                 setStatus('');
@@ -211,6 +268,7 @@ jobs:
               async function handleZipUpload(file) {
                 uploadLabel.style.display = 'none';
                 setStatus('Lese ZIP-Archiv …');
+                setProgress(0);
                 try {
                   const buffer = await file.arrayBuffer();
                   const zip = await JSZip.loadAsync(buffer);
@@ -220,8 +278,6 @@ jobs:
                     throw new Error('Keine Dateien im ZIP-Archiv gefunden.');
                   }
 
-                  // Ordner finden, in dem c3.eng oder c3_mm.eng liegt
-                  let basePrefix = '';
                   const marker = fileEntries.find(f => {
                     const norm = normalizeZipPath(f.name);
                     if (norm.startsWith('__MACOSX/')) return false;
@@ -239,29 +295,28 @@ jobs:
 
                   const markerPath = normalizeZipPath(marker.name);
                   const lastSlash = markerPath.lastIndexOf('/');
-                  basePrefix = lastSlash >= 0 ? markerPath.slice(0, lastSlash + 1) : '';
-                  console.log('Erkannter Spielordner in ZIP:', basePrefix || '(Wurzelverzeichnis)');
+                  const basePrefix = lastSlash >= 0 ? markerPath.slice(0, lastSlash + 1) : '';
+
+                  const relevantEntries = fileEntries.filter(entry => {
+                    const norm = normalizeZipPath(entry.name);
+                    if (norm.startsWith('__MACOSX/')) return false;
+                    if (basePrefix && !norm.startsWith(basePrefix)) return false;
+                    const rel = basePrefix ? norm.slice(basePrefix.length) : norm;
+                    if (!rel) return false;
+                    // Große Video-Dateien (.smk) automatisch überspringen
+                    if (rel.toLowerCase().endsWith('.smk')) return false;
+                    return true;
+                  });
 
                   let done = 0;
-                  for (const entry of fileEntries) {
+                  for (const entry of relevantEntries) {
                     const norm = normalizeZipPath(entry.name);
-                    if (norm.startsWith('__MACOSX/') || (basePrefix && !norm.startsWith(basePrefix))) {
-                      done++;
-                      continue;
-                    }
                     let relPath = basePrefix ? norm.slice(basePrefix.length) : norm;
-                    if (!relPath) {
-                      done++;
-                      continue;
-                    }
 
-                    // c3.eng / c3_mm.eng sicherheitshalber kleinschreiben
                     const parts = relPath.split('/');
                     if (parts.length === 1) {
                       const lower = parts[0].toLowerCase();
-                      if (lower === 'c3.eng' || lower === 'c3_mm.eng') {
-                        relPath = lower;
-                      }
+                      if (lower === 'c3.eng' || lower === 'c3_mm.eng') relPath = lower;
                     }
 
                     const fullPath = C3_DIR + '/' + relPath;
@@ -272,8 +327,9 @@ jobs:
                     FS.writeFile(fullPath, data);
                     done++;
 
-                    if (done % 10 === 0 || done === fileEntries.length) {
-                      setStatus(`Importiere Dateien: ${done} / ${fileEntries.length}`);
+                    if (done % 5 === 0 || done === relevantEntries.length) {
+                      setProgress(done / relevantEntries.length);
+                      setStatus(`Importiere Dateien: ${done} / ${relevantEntries.length}`);
                     }
                   }
 
@@ -290,8 +346,11 @@ jobs:
                   });
                 } catch (err) {
                   console.error(err);
+                  setProgress(null);
                   setStatus('Fehler beim Import:\n' + err.message);
                   uploadLabel.style.display = 'inline-block';
+                } finally {
+                  zipInput.value = '';
                 }
               }
 
@@ -310,6 +369,9 @@ jobs:
                   console.warn('Augustus wurde beendet (Module.quitGame).');
                   syncToIndexedDB();
                   showUploadPrompt('Augustus wurde beendet oder konnte die Spieldateien nicht laden. Bitte prüfe die Browser-Konsole (F12).');
+                },
+                syncFS: function() {
+                  syncToIndexedDB();
                 },
                 onRuntimeInitialized: function() {
                   if (navigator.storage && navigator.storage.persist) {
