@@ -160,6 +160,32 @@ jobs:
                 white-space: pre-wrap;
                 max-width: 520px;
               }
+              #kbdBtn {
+                position: fixed;
+                left: calc(12px + env(safe-area-inset-left));
+                bottom: calc(12px + env(safe-area-inset-bottom));
+                z-index: 5;
+                display: none;
+                background: rgba(20, 20, 20, 0.78);
+                color: #f0f0f0;
+                border: 1px solid rgba(255, 255, 255, 0.25);
+                border-radius: 10px;
+                padding: 8px 12px;
+                font-size: 18px;
+                line-height: 1;
+                cursor: pointer;
+                backdrop-filter: blur(6px);
+                -webkit-backdrop-filter: blur(6px);
+              }
+              #kbdInput {
+                position: fixed;
+                left: -9999px;
+                top: 0;
+                width: 1px;
+                height: 1px;
+                opacity: 0;
+                pointer-events: none;
+              }
             </style>
           </head>
           <body>
@@ -174,6 +200,17 @@ jobs:
               <div id="status"></div>
             </div>
 
+            <button id="kbdBtn" type="button" aria-label="Tastatur öffnen">⌨</button>
+            <input
+              id="kbdInput"
+              type="text"
+              autocomplete="off"
+              autocorrect="off"
+              autocapitalize="off"
+              spellcheck="false"
+              enterkeyhint="done"
+            >
+
             <canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
 
             <script>
@@ -186,6 +223,9 @@ jobs:
               const zipInput = document.getElementById('zipInput');
               const progressWrap = document.getElementById('progressWrap');
               const progressBar = document.getElementById('progressBar');
+              const canvasEl = document.getElementById('canvas');
+              const kbdBtn = document.getElementById('kbdBtn');
+              const kbdInput = document.getElementById('kbdInput');
 
               let gameStarted = false;
               let syncInProgress = false;
@@ -235,6 +275,80 @@ jobs:
                 }
               }
 
+              // Virtuelle Tastatur -> synthetische Tastendrücke an Augustus weiterleiten
+              function dispatchKey(key, code, keyCode, charCode) {
+                const opts = {
+                  key: key,
+                  code: code || '',
+                  keyCode: keyCode,
+                  which: keyCode,
+                  charCode: charCode || 0,
+                  bubbles: true,
+                  cancelable: true
+                };
+                canvasEl.dispatchEvent(new KeyboardEvent('keydown', opts));
+                if (charCode) {
+                  canvasEl.dispatchEvent(new KeyboardEvent('keypress', opts));
+                }
+                canvasEl.dispatchEvent(new KeyboardEvent('keyup', opts));
+              }
+
+              function sendTextToGame(text) {
+                for (const ch of text) {
+                  const cc = ch.charCodeAt(0);
+                  let code = '';
+                  if (/[a-z]/i.test(ch)) code = 'Key' + ch.toUpperCase();
+                  else if (/[0-9]/.test(ch)) code = 'Digit' + ch;
+                  else if (ch === ' ') code = 'Space';
+                  dispatchKey(ch, code, cc, cc);
+                }
+              }
+
+              kbdBtn.addEventListener('click', ev => {
+                ev.preventDefault();
+                ev.stopPropagation();
+                if (document.activeElement === kbdInput) {
+                  kbdInput.blur();
+                  canvasEl.focus();
+                } else {
+                  kbdInput.value = '';
+                  kbdInput.focus();
+                }
+              });
+
+              kbdInput.addEventListener('keydown', ev => {
+                if (ev.key === 'Backspace') {
+                  ev.preventDefault();
+                  ev.stopPropagation();
+                  dispatchKey('Backspace', 'Backspace', 8, 0);
+                } else if (ev.key === 'Enter') {
+                  ev.preventDefault();
+                  ev.stopPropagation();
+                  dispatchKey('Enter', 'Enter', 13, 13);
+                  kbdInput.blur();
+                  canvasEl.focus();
+                } else if (ev.key === 'Escape') {
+                  ev.preventDefault();
+                  ev.stopPropagation();
+                  dispatchKey('Escape', 'Escape', 27, 0);
+                  kbdInput.blur();
+                  canvasEl.focus();
+                }
+              });
+
+              kbdInput.addEventListener('input', ev => {
+                ev.stopPropagation();
+                if (ev.inputType === 'deleteContentBackward') {
+                  dispatchKey('Backspace', 'Backspace', 8, 0);
+                  return;
+                }
+                const text = ev.data || kbdInput.value;
+                if (text) {
+                  sendTextToGame(text);
+                }
+                kbdInput.value = '';
+              });
+
               // Verhindert überlappende IndexedDB-Schreibvorgänge
               function syncToIndexedDB(callback) {
                 if (callback) syncCallbacks.push(callback);
@@ -261,6 +375,7 @@ jobs:
                 if (gameStarted) return;
                 gameStarted = true;
                 overlay.style.display = 'none';
+                kbdBtn.style.display = 'block';
                 setProgress(null);
 
                 document.addEventListener('visibilitychange', () => {
@@ -274,6 +389,7 @@ jobs:
               function showUploadPrompt(message) {
                 gameStarted = false;
                 overlay.style.display = 'flex';
+                kbdBtn.style.display = 'none';
                 setProgress(null);
                 desc.textContent = message || 'Wähle einmalig deine komprimierte Caesar-3-Installation (.zip) aus. Sie wird dauerhaft im Browser gespeichert.';
                 uploadLabel.style.display = 'inline-block';
@@ -375,7 +491,7 @@ jobs:
 
               var Module = {
                 noInitialRun: true,
-                canvas: document.getElementById('canvas'),
+                canvas: canvasEl,
                 setStatus: function(text) {
                   if (!gameStarted && text) setStatus(text);
                 },
