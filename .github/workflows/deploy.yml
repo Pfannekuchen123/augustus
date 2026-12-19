@@ -25,13 +25,17 @@ jobs:
       - name: Build Augustus WebAssembly
         run: |
           EM_CACHE=$(em-config CACHE)
+          SDL2_LIB=$(find "$EM_CACHE" -name "libSDL2.a" | head -n 1)
+          SDL2_MIXER_LIB=$(find "$EM_CACHE" -name "libSDL2_mixer*.a" | head -n 1)
+          echo "Found SDL2: $SDL2_LIB"
+          echo "Found SDL2_mixer: $SDL2_MIXER_LIB"
           mkdir build && cd build
           emcmake cmake .. \
             -DCMAKE_BUILD_TYPE=Release \
             -DSDL2MAIN_LIBRARY="" \
-            -DSDL2_LIBRARY="$EM_CACHE/sysroot/lib/wasm32-emscripten/libSDL2.a" \
+            -DSDL2_LIBRARY="$SDL2_LIB" \
             -DSDL2_INCLUDE_DIR="$EM_CACHE/sysroot/include/SDL2" \
-            -DSDL2_MIXER_LIBRARY="$EM_CACHE/sysroot/lib/wasm32-emscripten/libSDL2_mixer.a" \
+            -DSDL2_MIXER_LIBRARY="$SDL2_MIXER_LIB" \
             -DSDL2_MIXER_INCLUDE_DIR="$EM_CACHE/sysroot/include/SDL2"
           emmake make -j4
       - name: Prepare Web Files
