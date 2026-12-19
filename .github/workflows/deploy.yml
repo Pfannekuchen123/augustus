@@ -1,4 +1,5 @@
 name: Build and Deploy Augustus Web
+
 on:
   workflow_dispatch:
   push:
@@ -16,18 +17,21 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
       - uses: mymindstorm/setup-emsdk@v14
         with:
           version: '3.1.56'
+
       - name: Build Emscripten Ports (SDL2)
         run: |
           embuilder build sdl2 sdl2_mixer vorbis ogg
+
       - name: Build Augustus WebAssembly
         run: |
           EM_CACHE=$(em-config CACHE)
           SDL2_LIB=$(find "$EM_CACHE" -name "libSDL2.a" | head -n 1)
           SDL2_MIXER_LIB=$(find "$EM_CACHE" -name "libSDL2_mixer*.a" | head -n 1)
-          mkdir build && cd build
+          mkdir -p build && cd build
           emcmake cmake .. \
             -DCMAKE_BUILD_TYPE=Release \
             -DSDL2MAIN_LIBRARY="" \
@@ -37,13 +41,80 @@ jobs:
             -DSDL2_MIXER_INCLUDE_DIR="$EM_CACHE/sysroot/include/SDL2" \
             -DCMAKE_EXE_LINKER_FLAGS="-sUSE_SDL=2 -sUSE_SDL_MIXER=2 -sUSE_VORBIS=1 -sUSE_OGG=1"
           emmake make -j4
+
       - name: Prepare Web Files
         run: |
-          mkdir dist
-          ls -la build/
+          mkdir -p dist
           cp build/augustus.js build/augustus.wasm dist/
-          cp build/augustus.html dist/index.html
-          sed -i 's/<\/body>/<script>if(navigator.storage\&\&navigator.storage.persist){navigator.storage.persist();}<\/script><\/body>/g' dist/index.html
+          if [ -f build/augustus.data ]; then cp build/augustus.data dist/; fi
+          if [ -f build/augustus.worker.js ]; then cp build/augustus.worker.js dist/; fi
+          touch dist/.nojekyll
+
+          cat << 'EOF' > dist/index.html
+          <!DOCTYPE html>
+          <html lang="de">
+          <head>
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+            <meta name="apple-mobile-web-app-capable" content="yes">
+            <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+            <meta name="apple-mobile-web-app-title" content="Augustus">
+            <title>Augustus</title>
+            <style>
+              html, body {
+                margin: 0;
+                padding: 0;
+                width: 100%;
+                height: 100%;
+                background-color: #000;
+                overflow: hidden;
+                touch-action: none;
+              }
+              #canvas {
+                display: block;
+                width: 100vw;
+                height: 100vh;
+                outline: none;
+              }
+              #status {
+                position: fixed;
+                top: 50%;
+                left: 50%;
+                transform: translate(-50%, -50%);
+                color: #eee;
+                font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+                font-size: 16px;
+                text-align: center;
+                pointer-events: none;
+              }
+            </style>
+          </head>
+          <body>
+            <div id="status">Augustus wird geladen …</div>
+            <canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
+            <script>
+              var Module = {
+                canvas: document.getElementById('canvas'),
+                setStatus: function(text) {
+                  var el = document.getElementById('status');
+                  if (!el) return;
+                  if (text) {
+                    el.textContent = text;
+                    el.style.display = 'block';
+                  } else {
+                    el.style.display = 'none';
+                  }
+                }
+              };
+              if (navigator.storage && navigator.storage.persist) {
+                navigator.storage.persist();
+              }
+            </script>
+            <script async src="augustus.js"></script>
+          </body>
+          </html>
+          EOF
+
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
