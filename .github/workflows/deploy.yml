@@ -24,12 +24,19 @@ jobs:
           embuilder build sdl2 sdl2_mixer
       - name: Build Augustus WebAssembly
         run: |
+          EM_CACHE=$(em-config CACHE)
           mkdir build && cd build
-          emcmake cmake .. -DCMAKE_BUILD_TYPE=Release
+          emcmake cmake .. \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DSDL2_LIBRARY="$EM_CACHE/sysroot/lib/wasm32-emscripten/libSDL2.a" \
+            -DSDL2_INCLUDE_DIR="$EM_CACHE/sysroot/include/SDL2" \
+            -DSDL2_MIXER_LIBRARY="$EM_CACHE/sysroot/lib/wasm32-emscripten/libSDL2_mixer.a" \
+            -DSDL2_MIXER_INCLUDE_DIR="$EM_CACHE/sysroot/include/SDL2"
           emmake make -j4
       - name: Prepare Web Files
         run: |
           mkdir dist
+          ls -la build/
           cp build/augustus.js build/augustus.wasm dist/
           cp build/augustus.html dist/index.html
           sed -i 's/<\/body>/<script>if(navigator.storage\&\&navigator.storage.persist){navigator.storage.persist();}<\/script><\/body>/g' dist/index.html
