@@ -98,7 +98,7 @@ jobs:
               #overlay p {
                 font-size: 15px;
                 color: #ccc;
-                max-width: 420px;
+                max-width: 460px;
                 line-height: 1.5;
                 margin: 0 0 20px 0;
               }
@@ -121,6 +121,7 @@ jobs:
                 font-size: 14px;
                 color: #ddd;
                 white-space: pre-wrap;
+                max-width: 520px;
               }
             </style>
           </head>
@@ -139,6 +140,7 @@ jobs:
 
             <script>
               const C3_DIR = '/c3';
+              const PREF_DIR = '/libsdl/augustus/augustus';
               const overlay = document.getElementById('overlay');
               const desc = document.getElementById('desc');
               const statusEl = document.getElementById('status');
@@ -163,12 +165,17 @@ jobs:
                 }
               }
 
+              function normalizeZipPath(name) {
+                return name.replace(/\\/g, '/').replace(/^\/+/, '');
+              }
+
               function hasGameFiles() {
                 try {
                   const entries = FS.readdir(C3_DIR);
+                  console.log('Inhalt von ' + C3_DIR + ':', entries);
                   return entries.some(name => {
                     const lower = name.toLowerCase();
-                    return lower === 'c3.eng' || lower === 'c3.sg2' || lower === 'c3_model.txt' || lower === '555';
+                    return lower === 'c3.eng' || lower === 'c3_mm.eng';
                   });
                 } catch (e) {
                   return false;
@@ -193,8 +200,10 @@ jobs:
                 Module.callMain([C3_DIR]);
               }
 
-              function showUploadPrompt() {
-                desc.textContent = 'Wähle einmalig deine komprimierte Caesar-3-Installation (.zip) aus der Dateien-App. Sie wird dauerhaft im Browser gespeichert.';
+              function showUploadPrompt(message) {
+                gameStarted = false;
+                overlay.style.display = 'flex';
+                desc.textContent = message || 'Wähle einmalig deine komprimierte Caesar-3-Installation (.zip) aus. Sie wird dauerhaft im Browser gespeichert.';
                 uploadLabel.style.display = 'inline-block';
                 setStatus('');
               }
@@ -211,19 +220,50 @@ jobs:
                     throw new Error('Keine Dateien im ZIP-Archiv gefunden.');
                   }
 
-                  // Gemeinsamen Wurzelordner (z. B. "Caesar 3/") erkennen und entfernen
-                  const firstParts = fileEntries.map(f => f.name.split('/')[0]);
-                  const allHavePrefix = fileEntries.every(f => f.name.includes('/')) &&
-                    firstParts.every(p => p === firstParts[0]);
-                  const stripPrefix = allHavePrefix ? firstParts[0] + '/' : '';
+                  // Ordner finden, in dem c3.eng oder c3_mm.eng liegt
+                  let basePrefix = '';
+                  const marker = fileEntries.find(f => {
+                    const norm = normalizeZipPath(f.name);
+                    if (norm.startsWith('__MACOSX/')) return false;
+                    const base = norm.split('/').pop().toLowerCase();
+                    return base === 'c3.eng' || base === 'c3_mm.eng';
+                  });
+
+                  if (!marker) {
+                    const sample = fileEntries.slice(0, 10).map(f => normalizeZipPath(f.name)).join('\n');
+                    throw new Error(
+                      'In der ZIP-Datei wurde weder "c3.eng" noch "c3_mm.eng" gefunden.\n' +
+                      'Gefundene Dateien (Auszug):\n' + sample
+                    );
+                  }
+
+                  const markerPath = normalizeZipPath(marker.name);
+                  const lastSlash = markerPath.lastIndexOf('/');
+                  basePrefix = lastSlash >= 0 ? markerPath.slice(0, lastSlash + 1) : '';
+                  console.log('Erkannter Spielordner in ZIP:', basePrefix || '(Wurzelverzeichnis)');
 
                   let done = 0;
                   for (const entry of fileEntries) {
-                    const relPath = stripPrefix ? entry.name.slice(stripPrefix.length) : entry.name;
-                    if (!relPath || relPath.startsWith('__MACOSX/')) {
+                    const norm = normalizeZipPath(entry.name);
+                    if (norm.startsWith('__MACOSX/') || (basePrefix && !norm.startsWith(basePrefix))) {
                       done++;
                       continue;
                     }
+                    let relPath = basePrefix ? norm.slice(basePrefix.length) : norm;
+                    if (!relPath) {
+                      done++;
+                      continue;
+                    }
+
+                    // c3.eng / c3_mm.eng sicherheitshalber kleinschreiben
+                    const parts = relPath.split('/');
+                    if (parts.length === 1) {
+                      const lower = parts[0].toLowerCase();
+                      if (lower === 'c3.eng' || lower === 'c3_mm.eng') {
+                        relPath = lower;
+                      }
+                    }
+
                     const fullPath = C3_DIR + '/' + relPath;
                     const parentDir = fullPath.substring(0, fullPath.lastIndexOf('/'));
                     ensureDir(parentDir);
@@ -237,6 +277,10 @@ jobs:
                     }
                   }
 
+                  if (!hasGameFiles()) {
+                    throw new Error('Dateien wurden entpackt, aber c3.eng / c3_mm.eng fehlt weiterhin in /c3.');
+                  }
+
                   setStatus('Speichere dauerhaft im Browser (IndexedDB) …');
                   syncToIndexedDB(err => {
                     if (err) {
@@ -246,7 +290,7 @@ jobs:
                   });
                 } catch (err) {
                   console.error(err);
-                  setStatus('Fehler beim Import: ' + err.message);
+                  setStatus('Fehler beim Import:\n' + err.message);
                   uploadLabel.style.display = 'inline-block';
                 }
               }
@@ -262,12 +306,19 @@ jobs:
                 setStatus: function(text) {
                   if (!gameStarted && text) setStatus(text);
                 },
+                quitGame: function() {
+                  console.warn('Augustus wurde beendet (Module.quitGame).');
+                  syncToIndexedDB();
+                  showUploadPrompt('Augustus wurde beendet oder konnte die Spieldateien nicht laden. Bitte prüfe die Browser-Konsole (F12).');
+                },
                 onRuntimeInitialized: function() {
                   if (navigator.storage && navigator.storage.persist) {
                     navigator.storage.persist();
                   }
                   ensureDir(C3_DIR);
+                  ensureDir(PREF_DIR);
                   FS.mount(IDBFS, {}, C3_DIR);
+                  FS.mount(IDBFS, {}, PREF_DIR);
                   setStatus('Lade gespeicherte Spieldaten …');
                   FS.syncfs(true, err => {
                     if (err) {
