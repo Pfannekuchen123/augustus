@@ -26,6 +26,18 @@ jobs:
         with:
           version: '3.1.56'
 
+      - name: Get Emscripten cache path
+        id: em-cache
+        run: echo "dir=$(em-config CACHE)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Emscripten Ports (SDL2)
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.em-cache.outputs.dir }}
+          key: ${{ runner.os }}-emsdk-3.1.56-ports-v1
+          restore-keys: |
+            ${{ runner.os }}-emsdk-3.1.56-
+
       - name: Build Emscripten Ports (SDL2)
         run: |
           embuilder build sdl2 sdl2_mixer vorbis ogg
@@ -64,7 +76,26 @@ jobs:
           cp build/augustus.js build/augustus.wasm dist/
           if [ -f build/augustus.data ]; then cp build/augustus.data dist/; fi
           if [ -f build/augustus.worker.js ]; then cp build/augustus.worker.js dist/; fi
+          if [ -f icon.png ]; then cp icon.png dist/icon.png; fi
           touch dist/.nojekyll
+
+          cat << 'EOF' > dist/manifest.json
+          {
+            "name": "Augustus (Caesar III)",
+            "short_name": "Augustus",
+            "start_url": "./",
+            "display": "fullscreen",
+            "background_color": "#111111",
+            "theme_color": "#111111",
+            "icons": [
+              {
+                "src": "icon.png",
+                "sizes": "512x512",
+                "type": "image/png"
+              }
+            ]
+          }
+          EOF
 
           cat << 'EOF' > dist/index.html
           <!DOCTYPE html>
@@ -75,8 +106,50 @@ jobs:
             <meta name="apple-mobile-web-app-capable" content="yes">
             <meta name="apple-mobile-web-app-status-bar-style" content="black">
             <meta name="apple-mobile-web-app-title" content="Augustus">
+            <link rel="manifest" href="manifest.json">
+            <link rel="apple-touch-icon" href="icon.png">
             <title>Augustus</title>
             <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+            <script>
+              // AudioContexts merken, um den Ton nach App-Wechsel auf iPadOS zuverlässig wieder zu aktivieren
+              (function() {
+                const audioContexts = [];
+                const NativeAC = window.AudioContext || window.webkitAudioContext;
+                if (NativeAC) {
+                  const WrappedAC = function(...args) {
+                    const ctx = new NativeAC(...args);
+                    audioContexts.push(ctx);
+                    return ctx;
+                  };
+                  WrappedAC.prototype = NativeAC.prototype;
+                  Object.setPrototypeOf(WrappedAC, NativeAC);
+                  if (window.AudioContext) window.AudioContext = WrappedAC;
+                  if (window.webkitAudioContext) window.webkitAudioContext = WrappedAC;
+                }
+
+                function resumeAllAudio() {
+                  for (const ctx of audioContexts) {
+                    if (ctx && (ctx.state === 'suspended' || ctx.state === 'interrupted')) {
+                      ctx.resume().catch(() => {});
+                    }
+                  }
+                  if (window.SDL2 && window.SDL2.audioContext) {
+                    const sctx = window.SDL2.audioContext;
+                    if (sctx.state === 'suspended' || sctx.state === 'interrupted') {
+                      sctx.resume().catch(() => {});
+                    }
+                  }
+                }
+
+                document.addEventListener('visibilitychange', () => {
+                  if (document.visibilityState === 'visible') resumeAllAudio();
+                });
+                window.addEventListener('pageshow', resumeAllAudio);
+                window.addEventListener('focus', resumeAllAudio);
+                document.addEventListener('pointerdown', resumeAllAudio, { passive: true });
+                document.addEventListener('touchstart', resumeAllAudio, { passive: true });
+              })();
+            </script>
             <style>
               html, body {
                 margin: 0;
