@@ -1,32 +1,39 @@
-# Augustus ![](res/julius_48.png)
+# Augustus – Web / iPad Version ![](res/julius_48.png)
 
-[![Github Actions](https://github.com/Keriew/augustus/workflows/Build%20Augustus/badge.svg)](https://github.com/Keriew/Augustus/actions)
+This is a private, non-commercial fork of **[Augustus](https://github.com/Keriew/augustus)** by [Keriew](https://github.com/Keriew) (the open-source engine for *Caesar III*), adapted to run as a **WebAssembly app directly in the browser** and optimized for use on iPad.
 
- **💬 Join the Augustus Community - players, mapmakers, and developers**  
+## What This Version Offers
+* **Browser & iPad Optimization:** Hosted via GitHub Pages with an adjusted fullscreen layout (`safe-area-inset-*`) so the iPad status bar does not cover the game's menu bar.
+* **Local Storage (`IndexedDB`):** Game files and savegames are stored persistently inside the browser and remain available after restarts.
+* **Virtual Keyboard (`⌨`):** A discreet button in the bottom-left corner opens the iPad on-screen keyboard and forwards inputs (e.g., when naming savegames) directly to the game.
+* **Audio Reactivation:** Paused audio automatically resumes on iPadOS after switching back from another app.
+* **Custom Home Screen Icon:** Supports `apple-touch-icon` and `manifest.json` (`icon.png`).
+
+## Setup on iPad
+1. Open [the app URL] in **Safari**.
+2. Tap the **Share icon** → **Add to Home Screen**.
+3. Launch the app using the new icon on your Home Screen.
+4. Select and import your own zipped *Caesar III* installation (`.zip`). Afterward, the ZIP file is no longer needed on the iPad and can be deleted.
+
+> **Tip:** Even though the importer automatically skips `.smk` video files during extraction, remove the video folder (e.g., `smk`) before zipping your installation. Otherwise, the `.zip` file may be too large for the browser's memory on iPad.
+
+## Important Notice
+This repository does **not contain any copyrighted *Caesar III* game files**. All data is processed exclusively locally in the device's browser and is never uploaded. For desktop and console builds (Windows, Linux, macOS, Switch, PS Vita, Android), please visit the [original Augustus repository](https://github.com/Keriew/augustus).
+
+---
+
+# About Augustus (Original Project)
+
+**💬 Join the Augustus Community - players, mapmakers, and developers**  
 [![Discord](https://img.shields.io/badge/Discord-TheZakhcolytes-5865F2?logo=discord&logoColor=white)](https://discord.gg/GamerZakh)  
 kindly hosted by GamerZakh.
 
- **📜 Share Maps, Campaigns and Scenarios**  
+**📜 Share Maps, Campaigns and Scenarios**  
 [![AugustusScernarios](https://augustus.josecadete.net/badge/c3-heaven.svg)](https://caesar3.heavengames.com/downloads/lister.php?&category=augustus_scen&start=0&s=dls&o=d)  
-Download Julius and Augustus scenarios, create your own and share with others! 
-
-| Platform | Latest release | Unstable build |
-|----------|----------------|----------------|
-| Windows - 64 bit| Next release! |[![Download](https://augustus.josecadete.net/badge/development/windows-64bit.svg)](https://augustus.josecadete.net/download/latest/development/windows-64bit)   [(Download development assets)](https://augustus.josecadete.net/download/latest/development/assets)
-| Windows - 32 bit  | [![Download](https://augustus.josecadete.net/badge/release/windows.svg)](https://augustus.josecadete.net/download/latest/release/windows)|[![Download](https://augustus.josecadete.net/badge/development/windows.svg)](https://augustus.josecadete.net/download/latest/development/windows)
-| Linux AppImage | [![Download](https://augustus.josecadete.net/badge/release/linux-appimage.svg)](https://augustus.josecadete.net/download/latest/release/linux-appimage) | [![Download](https://augustus.josecadete.net/badge/development/linux-appimage.svg)](https://augustus.josecadete.net/download/latest/development/linux-appimage)
-| Linux Flatpak | Next release! | [![Download](https://augustus.josecadete.net/badge/development/linux-flatpak.svg)](https://augustus.josecadete.net/download/latest/development/linux-flatpak)
-| Mac | [![Download](https://augustus.josecadete.net/badge/release/mac.svg)](https://augustus.josecadete.net/download/latest/release/mac) | [![Download](https://augustus.josecadete.net/badge/development/mac.svg)](https://augustus.josecadete.net/download/latest/development/mac) |
-| PS Vita | [![Download](https://augustus.josecadete.net/badge/release/vita.svg)](https://augustus.josecadete.net/download/latest/release/vita)| [![Download](https://augustus.josecadete.net/badge/development/vita.svg)](https://augustus.josecadete.net/download/latest/development/vita) |
-| Switch |  [![Download](https://augustus.josecadete.net/badge/release/switch.svg)](https://augustus.josecadete.net/download/latest/release/switch) | [![Download](https://augustus.josecadete.net/badge/development/switch.svg)](https://augustus.josecadete.net/download/latest/development/switch) |
-| Android APK |  [![Download](https://augustus.josecadete.net/badge/release/android.svg)](https://augustus.josecadete.net/download/latest/release/android) | [![Download](https://augustus.josecadete.net/badge/development/android.svg)](https://augustus.josecadete.net/download/latest/development/android) |
-
-
-Alternatively, you can [**try Augustus in your browser**](https://augustus.josecadete.net/play/). Note that you'll still need to provide a valid Caesar 3 installation folder.
-
+Download Julius and Augustus scenarios, create your own and share with others!
 
 Augustus is a fork of the Julius project that intends to incorporate gameplay changes.
-=======
+
 The aim of this project is to provide enhanced, customizable gameplay to Caesar 3 using project Julius UI enhancements.
 
 Augustus is able to load Caesar 3 and Julius saves, however saves made with Augustus **will not work** outside Augustus.
@@ -44,23 +51,9 @@ Because of gameplay changes and additions, save files from Augustus are NOT comp
 
 Augustus, like Julius, requires the original assets (graphics, sounds, etc) from Caesar 3 to run. Augustus optionally [supports the high-quality MP3 files](https://github.com/bvschaik/julius/wiki/MP3-Support) once provided on the Sierra website.
 
+Your Caesar 3 installation must be patched to 1.0.1.0 to use Augustus. If Augustus tells you that you are missing it, you can [download the update here](https://github.com/bvschaik/julius/wiki/Patches).
+
 [![](doc/main-image.png)](https://github.com/user-attachments/assets/5027579d-4277-4b1f-9eca-297a04cb1c79)
-
-## Running the game
-
-First, download the game for your platform from the list above.
-
-Alternatively, you can build Augustus yourself. Check [Building Julius](doc/BUILDING.md)
-for details.
-
-Then you can either copy the game to the Caesar 3 folder, or run the game from an independent
-folder, in which case the game will ask you to point to the Caesar 3 folder.
-
-Note that you must have permission to write in the game data directory as the saves will be
-stored there. Also, your game must be patched to 1.0.1.0 to use Augustus. If Augustus tells you that
-you are missing it, you can [download the update here](https://github.com/bvschaik/julius/wiki/Patches).
-
-See [Running Julius](https://github.com/bvschaik/julius/wiki/Running-Julius) for further instructions and startup options.
 
 ## Manual
 
