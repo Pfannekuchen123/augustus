@@ -89,7 +89,7 @@ jobs:
             "theme_color": "#111111",
             "icons": [
               {
-                "src": "icon.png",
+                "src": "icon.png?v=2",
                 "sizes": "512x512",
                 "type": "image/png"
               }
@@ -107,7 +107,7 @@ jobs:
             <meta name="apple-mobile-web-app-status-bar-style" content="black">
             <meta name="apple-mobile-web-app-title" content="Augustus">
             <link rel="manifest" href="manifest.json">
-            <link rel="apple-touch-icon" href="icon.png">
+            <link rel="apple-touch-icon" href="icon.png?v=2">
             <title>Augustus</title>
             <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
             <script>
