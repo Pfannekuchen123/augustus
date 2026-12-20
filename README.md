@@ -10,7 +10,7 @@ This is a private, non-commercial fork of **[Augustus](https://github.com/Keriew
 * **Custom Home Screen Icon:** Supports `apple-touch-icon` and `manifest.json` (`icon.png`).
 
 ## Setup on iPad
-1. Open [the app URL] in **Safari**.
+1. Open (https://pfannekuchen123.github.io/augustus/) in **Safari**.
 2. Tap the **Share icon** → **Add to Home Screen**.
 3. Launch the app using the new icon on your Home Screen.
 4. Select and import your own zipped *Caesar III* installation (`.zip`). Afterward, the ZIP file is no longer needed on the iPad and can be deleted.
