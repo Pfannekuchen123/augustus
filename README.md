@@ -1,6 +1,6 @@
-# Augustus – Web / iPad Version ![](res/julius_48.png)
+# Augustus (Caesar III) WebAssembly port optimized for iPad & Safari ![](res/julius_48.png)
 
-This is a private, non-commercial fork of **[Augustus](https://github.com/Keriew/augustus)** by [Keriew](https://github.com/Keriew) (the open-source engine for *Caesar III*), adapted to run as a **WebAssembly app directly in the browser** and optimized for use on iPad.
+This is a private, non-commercial fork of **[Augustus](https://github.com/Keriew/augustus)** by [Keriew](https://github.com/Keriew) (the open-source engine for *Caesar III*), adapted to run as a **WebAssembly app directly in the browser** and optimized for use on iPad and Safari. The web wrapper, iPad-specific adjustments, and GitHub Pages deployment workflow were created with the assistance of AI.
 
 ## What This Version Offers
 * **Browser & iPad Optimization:** Hosted via GitHub Pages with an adjusted fullscreen layout (`safe-area-inset-*`) so the iPad status bar does not cover the game's menu bar.
