@@ -61,14 +61,13 @@ jobs:
           fi
 
           emcmake cmake .. \
-            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-            -DCMAKE_C_FLAGS="-g2" \
+            -DCMAKE_BUILD_TYPE=Release \
             -DSDL2MAIN_LIBRARY="" \
             -DSDL2_LIBRARY="$SDL2_LIB" \
             -DSDL2_INCLUDE_DIR="$EM_CACHE/sysroot/include/SDL2" \
             -DSDL2_MIXER_LIBRARY="$SDL2_MIXER_LIB" \
             -DSDL2_MIXER_INCLUDE_DIR="$EM_CACHE/sysroot/include/SDL2" \
-            -DCMAKE_EXE_LINKER_FLAGS="-g2 -sASSERTIONS=2 -sUSE_SDL=2 -sUSE_SDL_MIXER=2 -sUSE_VORBIS=1 -sUSE_OGG=1 -lidbfs.js -sFORCE_FILESYSTEM=1 -sALLOW_MEMORY_GROWTH=1 -sEXPORTED_RUNTIME_METHODS=['FS','IDBFS','callMain'] $ASSET_FLAG"
+            -DCMAKE_EXE_LINKER_FLAGS="-sSTACK_SIZE=5242880 -sUSE_SDL=2 -sUSE_SDL_MIXER=2 -sUSE_VORBIS=1 -sUSE_OGG=1 -lidbfs.js -sFORCE_FILESYSTEM=1 -sALLOW_MEMORY_GROWTH=1 -sEXPORTED_RUNTIME_METHODS=['FS','IDBFS','callMain'] $ASSET_FLAG"
           emmake make -j$(nproc)
 
       - name: Prepare Web Files
